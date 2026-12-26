@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { rmstu } from "@/data/rmstu";
 
+export const dynamic = "force-static";
+
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -34,7 +36,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
 
   const deptRoutes: MetadataRoute.Sitemap = Object.keys(rmstu).map((dept) => ({
-    url: `${siteUrl}/rmstu/${dept.toLowerCase()}`,
+    url: `${siteUrl}/rmstu/${dept}`,
     lastModified: now,
     changeFrequency: "weekly",
     priority: 0.8,

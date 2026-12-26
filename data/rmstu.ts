@@ -601,7 +601,7 @@ export const rmstu: Record<string, Department> = {
           type: "theory",
         },
         {
-          name: "Special Topics related to CSE",
+          name: "Machine Learning Lab",
           code: "CSE-5210",
           credit: 3.0,
           type: "theory",

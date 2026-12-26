@@ -5,9 +5,8 @@ import {
   StyleSheet,
   Text,
   View,
-  renderToBuffer,
+  pdf,
 } from "@react-pdf/renderer";
-import { makePdfResponse } from "./pdfResponse";
 import { SimplePayload } from "./pdfSchemas";
 
 interface YearGroup {
@@ -17,6 +16,7 @@ interface YearGroup {
     gpa: number;
     credits: number;
     earnedCredits: number;
+    manual?: boolean;
   }>;
 }
 
@@ -25,6 +25,7 @@ export interface SimpleSummarySemester {
   gpa: number;
   credits: number;
   earnedCredits?: number;
+  manual?: boolean;
 }
 
 export interface SimpleSummaryPageData {
@@ -140,6 +141,7 @@ function buildYearGroups(semesters: SimpleSummarySemester[]): YearGroup[] {
       credits: semester.credits,
       earnedCredits:
         semester.earnedCredits ?? (semester.gpa > 0 ? semester.credits : 0),
+      manual: semester.manual,
     };
 
     if (!existing) {
@@ -175,7 +177,7 @@ function buildSimpleSummaryRows(yearGroups: YearGroup[]) {
       yearPoints += semester.gpa * semester.credits;
 
       rows.push({
-        label: semester.name,
+        label: semester.manual ? `${semester.name} (Manual)` : semester.name,
         gpaText: semester.gpa.toFixed(2),
         creditsText: semester.credits.toFixed(1),
       });
@@ -278,9 +280,7 @@ export function SimpleSummaryPage({ data }: { data: SimpleSummaryPageData }) {
   );
 }
 
-export async function buildSimplePdf(
-  payload: SimplePayload,
-): Promise<Response> {
+export async function buildSimplePdf(payload: SimplePayload): Promise<Blob> {
   const doc = (
     <Document>
       <SimpleSummaryPage
@@ -297,6 +297,5 @@ export async function buildSimplePdf(
     </Document>
   );
 
-  const buffer = await renderToBuffer(doc);
-  return makePdfResponse(new Uint8Array(buffer));
+  return pdf(doc).toBlob();
 }

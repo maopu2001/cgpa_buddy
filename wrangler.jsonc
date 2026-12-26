@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cgpa-buddy",
+  "compatibility_date": "2026-12-26",
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    {
+      "pattern": "cgpa-buddy.maopu.com.bd",
+      "zone_name": "maopu.com.bd",
+      "custom_domain": true
+    }
+  ]
+}

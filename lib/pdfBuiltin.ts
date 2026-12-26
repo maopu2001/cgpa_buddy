@@ -122,6 +122,8 @@ export function buildBuiltinReport(
     );
   }
 
+  const resolvedGrades: BuiltinPayload["grades"] = { ...payload.grades };
+
   const semesters = department.semesters.map((semester) => ({
     ...semester,
     subjects: semester.subjects.map((subject) => {
@@ -129,16 +131,26 @@ export function buildBuiltinReport(
         return subject;
       }
 
-      return (
-        resolveElectiveSubject(subject.code, payload.electives, deptCode) ??
-        subject
+      const resolved = resolveElectiveSubject(
+        subject.code,
+        payload.electives,
+        deptCode,
       );
+      if (!resolved) {
+        return subject;
+      }
+
+      if (payload.grades[subject.code] !== undefined) {
+        resolvedGrades[resolved.code] = payload.grades[subject.code];
+      }
+
+      return resolved;
     }),
   }));
 
   const cgpaResult = calcCGPA(
     semesters,
-    payload.grades,
+    resolvedGrades,
     payload.manualGPAs,
     payload.fixGPAMap,
   );
@@ -158,7 +170,7 @@ export function buildBuiltinReport(
 
   const semesterWiseSummary = buildSemesterWiseSummary(
     normalizedSemesters,
-    payload.grades,
+    resolvedGrades,
     payload.manualGPAs,
     payload.fixGPAMap,
   );

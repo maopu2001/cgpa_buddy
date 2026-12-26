@@ -5,9 +5,8 @@ import {
   StyleSheet,
   Text,
   View,
-  renderToBuffer,
+  pdf,
 } from "@react-pdf/renderer";
-import { makePdfResponse } from "./pdfResponse";
 import { SimpleSummaryPage } from "./pdfSimpleRenderer";
 import {
   CompleteCGPAReport,
@@ -61,6 +60,13 @@ const styles = StyleSheet.create({
     marginTop: 14,
     borderWidth: 1,
     borderColor: "#333342",
+  },
+  manualNotice: {
+    marginTop: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#333342",
+    gap: 4,
   },
   tableRow: {
     flexDirection: "row",
@@ -184,27 +190,40 @@ function TranscriptPage({
         {options.transcriptLabel(semester)}
       </Text>
 
-      <View style={styles.table}>
-        <View style={styles.tableHeaderRow}>
-          <Text style={[styles.colCourse, styles.bold]}>Course Code</Text>
-          <Text style={[styles.colTitle, styles.bold]}>Title of Course</Text>
-          <Text style={[styles.colLetter, styles.bold]}>Letter Grade</Text>
-          <Text style={[styles.colPoint, styles.bold]}>Grade Point</Text>
+      {semester.manualMode ? (
+        <View style={styles.manualNotice}>
+          <Text style={styles.bold}>Manual GPA Entry</Text>
+          <Text>
+            GPA for this semester was entered manually (
+            {semester.gpa.toFixed(2)}). Course-wise grades are not available.
+          </Text>
         </View>
-
-        {semester.courses.map((course) => (
-          <View style={styles.tableRow} key={`${semester.code}-${course.code}`}>
-            <Text style={styles.colCourse}>
-              {course.code.replace("-", " ")}
-            </Text>
-            <Text style={styles.colTitle}>{course.title}</Text>
-            <Text style={styles.colLetter}>{course.letterGrade}</Text>
-            <Text style={styles.colPoint}>
-              {course.grade === null ? "-" : course.grade.toFixed(2)}
-            </Text>
+      ) : (
+        <View style={styles.table}>
+          <View style={styles.tableHeaderRow}>
+            <Text style={[styles.colCourse, styles.bold]}>Course Code</Text>
+            <Text style={[styles.colTitle, styles.bold]}>Title of Course</Text>
+            <Text style={[styles.colLetter, styles.bold]}>Letter Grade</Text>
+            <Text style={[styles.colPoint, styles.bold]}>Grade Point</Text>
           </View>
-        ))}
-      </View>
+
+          {semester.courses.map((course) => (
+            <View
+              style={styles.tableRow}
+              key={`${semester.code}-${course.code}`}
+            >
+              <Text style={styles.colCourse}>
+                {course.code.replace("-", " ")}
+              </Text>
+              <Text style={styles.colTitle}>{course.title}</Text>
+              <Text style={styles.colLetter}>{course.letterGrade}</Text>
+              <Text style={styles.colPoint}>
+                {course.grade === null ? "-" : course.grade.toFixed(2)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
 
       <View style={styles.statsBlock}>
         <View style={styles.statsLeft}>
@@ -254,7 +273,7 @@ function TranscriptPage({
 export async function renderTranscriptPdf(
   completeReport: CompleteCGPAReport,
   options: TranscriptRenderOptions,
-): Promise<Response> {
+): Promise<Blob> {
   const doc = (
     <Document>
       {completeReport.semesterWiseSummary.map((semester) => (
@@ -276,6 +295,7 @@ export async function renderTranscriptPdf(
               gpa: semester.gpa,
               credits: semester.attemptedCredits,
               earnedCredits: semester.earnedCredits,
+              manual: semester.manualMode,
             })),
             totalCredits: completeReport.totalSummary.attemptedCredits,
             totalCreditsEarned: completeReport.totalSummary.earnedCredits,
@@ -286,6 +306,5 @@ export async function renderTranscriptPdf(
     </Document>
   );
 
-  const buffer = await renderToBuffer(doc);
-  return makePdfResponse(new Uint8Array(buffer));
+  return pdf(doc).toBlob();
 }

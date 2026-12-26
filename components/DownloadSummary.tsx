@@ -24,6 +24,23 @@ interface DataExportImportProps {
   className?: string;
 }
 
+const sharedTranscriptOptions = {
+  includeSummaryPage: true,
+  useSimpleFooter: true,
+  centerHeaderText: true,
+} as const;
+
+function triggerBlobDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${fileName}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function DownloadSummary({
   storageKey,
   fileName,
@@ -54,38 +71,18 @@ export default function DownloadSummary({
           return;
         }
 
-        const response = await fetch("/api/pdf", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ semesters }),
-        });
+        const [{ buildSimplePdf }, { simplePayloadSchema }] = await Promise.all(
+          [import("@/lib/pdfSimple"), import("@/lib/pdfSchemas")],
+        );
 
-        if (!response.ok) {
-          let errorMessage = "Failed to generate PDF.";
-          try {
-            const body = (await response.json()) as { error?: string };
-            if (body.error) {
-              errorMessage = body.error;
-            }
-          } catch {
-            // Ignore JSON parse failures from non-JSON error responses.
-          }
-
-          toast.error(errorMessage);
+        const parsedSimple = simplePayloadSchema.safeParse({ semesters });
+        if (!parsedSimple.success) {
+          toast.error("Invalid request payload.");
           return;
         }
 
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${fileName}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        const blob = await buildSimplePdf(parsedSimple.data);
+        triggerBlobDownload(blob, fileName);
 
         toast.success("PDF downloaded successfully.");
       } catch {
@@ -118,49 +115,57 @@ export default function DownloadSummary({
           return;
         }
 
+        const sanitizedGrades = Object.fromEntries(
+          Object.entries(grades).filter(([, value]) => value !== null),
+        ) as Record<string, number>;
+
         const deptMatch = storageKey.match(/^rmstu-([a-z0-9]+)-cgpa-data$/i);
         const deptCode = deptMatch?.[1]?.toUpperCase();
 
         const payload = {
-          grades,
+          grades: sanitizedGrades,
           electives: parsed.electives ?? {},
           manualGPAs: parsed.manualGPAs ?? {},
           fixGPAMap: parsed.fixGPAMap ?? {},
           ...(deptCode ? { deptCode } : {}),
         };
 
-        const response = await fetch("/api/pdf", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
+        const [
+          { rmstu },
+          { buildBuiltinReport },
+          { renderTranscriptPdf },
+          { builtinPayloadSchema },
+        ] = await Promise.all([
+          import("@/data/rmstu"),
+          import("@/lib/pdfBuiltin"),
+          import("@/lib/pdfRenderer"),
+          import("@/lib/pdfSchemas"),
+        ]);
 
-        if (!response.ok) {
-          let errorMessage = "Failed to generate PDF.";
-          try {
-            const body = (await response.json()) as { error?: string };
-            if (body.error) {
-              errorMessage = body.error;
-            }
-          } catch {
-            // Ignore JSON parse failures from non-JSON error responses.
-          }
-
-          toast.error(errorMessage);
+        const parsedBuiltin = builtinPayloadSchema.safeParse(payload);
+        if (!parsedBuiltin.success) {
+          toast.error("Invalid request payload.");
           return;
         }
 
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${fileName}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        const resolvedDeptCode = parsedBuiltin.data.deptCode.toUpperCase();
+        if (!rmstu[resolvedDeptCode]?.semesters.length) {
+          toast.error(
+            `Unsupported or missing department data for deptCode: ${resolvedDeptCode}`,
+          );
+          return;
+        }
+
+        const completeReport = buildBuiltinReport(parsedBuiltin.data);
+        const blob = await renderTranscriptPdf(completeReport, {
+          headerLine1: "RANGAMATI SCIENCE AND TECHNOLOGY UNIVERSITY",
+          headerLine2: "RANGAMATI - 4500, BANGLADESH",
+          transcriptLabel: (semester) =>
+            `Transcript for ${semester.yearLabel} ${semester.semesterLabel}`,
+          departmentLabel: (report) => `Department of ${report.department.name}`,
+          ...sharedTranscriptOptions,
+        });
+        triggerBlobDownload(blob, fileName);
 
         toast.success("PDF downloaded successfully.");
       } catch {
@@ -208,43 +213,37 @@ export default function DownloadSummary({
           Object.entries(grades).filter(([, value]) => value !== null),
         ) as Record<string, number>;
 
-        const response = await fetch("/api/pdf", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            structure,
-            grades: sanitizedGrades,
-            manualGPAs: parsed.manualGPAs ?? {},
-            fixGPAMap: parsed.fixGPAMap ?? {},
-          }),
+        const [
+          { buildCustomReport },
+          { renderTranscriptPdf },
+          { customPayloadSchema },
+        ] = await Promise.all([
+          import("@/lib/pdfCustom"),
+          import("@/lib/pdfRenderer"),
+          import("@/lib/pdfSchemas"),
+        ]);
+
+        const parsedCustom = customPayloadSchema.safeParse({
+          structure,
+          grades: sanitizedGrades,
+          manualGPAs: parsed.manualGPAs ?? {},
+          fixGPAMap: parsed.fixGPAMap ?? {},
         });
-
-        if (!response.ok) {
-          let errorMessage = "Failed to generate PDF.";
-          try {
-            const body = (await response.json()) as { error?: string };
-            if (body.error) {
-              errorMessage = body.error;
-            }
-          } catch {
-            // Ignore JSON parse failures from non-JSON error responses.
-          }
-
-          toast.error(errorMessage);
+        if (!parsedCustom.success) {
+          toast.error("Invalid request payload.");
           return;
         }
 
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${fileName}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        const completeReport = buildCustomReport(parsedCustom.data);
+        const blob = await renderTranscriptPdf(completeReport, {
+          headerLine1: "CGPA BUDDY CUSTOM REPORT",
+          headerLine2: "(Semester Structure Defined by User)",
+          transcriptLabel: (semester) =>
+            `Transcript for ${semester.yearLabel} ${semester.semesterLabel}`,
+          departmentLabel: () => "",
+          ...sharedTranscriptOptions,
+        });
+        triggerBlobDownload(blob, fileName);
 
         toast.success("PDF downloaded successfully.");
       } catch {
